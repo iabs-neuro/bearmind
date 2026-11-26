@@ -691,6 +691,17 @@ def cmd_review_artifacts(args) -> int:
         raise CliError(_ascii(exc)) from exc
 
 
+def cmd_inspection_hints(args) -> int:
+    from bearmind.artifact_review import update_inspection_hints
+
+    try:
+        failed = update_inspection_hints(_series(args.series), sids=args.sessions, say=_say)
+    except (OSError, ValueError) as exc:
+        raise CliError(_ascii(exc)) from exc
+    _say(f"[{'FAILED' if failed else 'OK'}] Inspection hints: {failed} sessions could not be checked.")
+    return int(bool(failed))
+
+
 def _port(value: str) -> int:
     try:
         x = int(value)
@@ -832,6 +843,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--output", required=True, type=Path, metavar="FOLDER", help="explicit destination")
     sp.add_argument("--sessions", nargs="+", metavar="SID", default=())
     sp.add_argument("--candidates", action="store_true", help="also measure provisional candidates before inspection")
+    sp = add("inspection-hints", cmd_inspection_hints, "check calcium-wave and edge candidates for Inspection",
+             who=False)
+    sp.add_argument("sessions", nargs="*", metavar="SID", help="sessions (default: all finished CNMF-E sessions)")
     return p
 
 

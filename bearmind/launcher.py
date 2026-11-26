@@ -46,6 +46,10 @@ def light_estimates_command(series_root: Path) -> list[str]:
     return [str(_python()), "-m", "bearmind", "light-estimates", str(series_root)]
 
 
+def inspection_hints_command(series_root: Path) -> list[str]:
+    return [str(_python()), "-m", "bearmind", "inspection-hints", str(series_root)]
+
+
 def _flags(breakaway: bool) -> int:
     if os.name != "nt":
         return 0

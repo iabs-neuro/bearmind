@@ -870,7 +870,7 @@ class _Change:
 
 
 def make_app(fname, default_fps=20, bkapp_kwargs=None, *, prepared=None, final_save=None,
-             progress_save=None, refuse_autoinspected=False, on_change=None):
+             progress_save=None, refuse_autoinspected=False, on_change=None, artifact_candidates=None):
     """
     Interactive neuron examination GUI.
 
@@ -914,6 +914,7 @@ def make_app(fname, default_fps=20, bkapp_kwargs=None, *, prepared=None, final_s
             (Delete, Merge, Revert change, Discard all) with the version of the state now in the window: a new
             number for a new state; the earlier number when Revert change or Discard all returns to an earlier
             state (0: as loaded). A text it returns goes to the status line (server mode).
+        artifact_candidates: advisory wave intervals and edge component IDs from the full CNMF-E output.
     """
     if bkapp_kwargs is None:
         bkapp_kwargs = {}
@@ -1373,14 +1374,13 @@ def make_app(fname, default_fps=20, bkapp_kwargs=None, *, prepared=None, final_s
         # Attach selection callback to the source
         src.selected.on_change('indices', on_selection_change)
 
-        def on_ranges(event):
-            """A zoom or pan of the traces plot ended: send every trace on the time window in view, every frame
-            of it when it holds at most trace_points frames."""
-            if event.x0 is None or event.x1 is None:
+        def show_trace_range(start, end):
+            """Send all traces over the shown time window, at full resolution when it fits."""
+            if start is None or end is None:
                 return
             # one frame beyond each edge, so the lines reach the plot's borders
-            i0 = max(int(np.searchsorted(base_time, event.x0, 'left')) - 1, 0)
-            i1 = min(int(np.searchsorted(base_time, event.x1, 'right')) + 1, n_base)
+            i0 = max(int(np.searchsorted(base_time, start, 'left')) - 1, 0)
+            i1 = min(int(np.searchsorted(base_time, end, 'right')) + 1, n_base)
             if i1 - i0 < 2 or [i0, i1] == win:
                 return  # nothing of the session in view, or the window already sent
             win[:] = [i0, i1]
@@ -1390,6 +1390,9 @@ def make_app(fname, default_fps=20, bkapp_kwargs=None, *, prepared=None, final_s
             if recon_blocks is not None:
                 new['traces_recon'] = on_grid(recon_blocks, i0, i1)[1]
             src.data.update(new)
+
+        def on_ranges(event):
+            show_trace_range(event.x0, event.x1)
 
         p2.on_event(RangesUpdate, on_ranges)
 
@@ -2166,6 +2169,42 @@ def make_app(fname, default_fps=20, bkapp_kwargs=None, *, prepared=None, final_s
                     threshold.on_change("value_throttled", change_contours)
                     sliders.extend([metric, threshold])
             controls.append(row(toggle_metrics, *sliders))
+            if artifact_candidates:
+                edges = artifact_candidates["edges"] or []
+                events = artifact_candidates["waves"]["events"]
+                original = getattr(estimates0, "original_component_indices", None)
+                hint_slots = {int(original[c]) if original is not None else int(c): slot
+                              for slot, c in enumerate(data['idx'])}
+                hint_controls = []
+
+                def select_candidates(ids):
+                    slots = {hint_slots[c] for c in ids if c in hint_slots}
+                    src.selected.indices = sorted(slots.intersection(row_filter.indices))
+
+                if edges:
+                    edge_button = Button(label=f"Select edge candidates ({len(edges)})", name="artifact_edge",
+                                         width_policy="fit")
+                    edge_button.on_click(lambda: select_candidates(e["component"] for e in edges))
+                    hint_controls.append(edge_button)
+                if events:
+                    options = [(str(i), f"{e['start_s']:.1f} s  ({e['duration_s']:.2f} s)")
+                               for i, e in enumerate(events)]
+                    intervals = Select(title="Wave candidates", options=options, value="0", width=180)
+                    wave_button = Button(label="Show wave interval", name="artifact_wave", width_policy="fit")
+
+                    def show_wave():
+                        event = events[int(intervals.value)]
+                        start = max(float(base_time[0]), event["start_s"] - 2)
+                        end = min(float(base_time[-1]), event["start_s"] + event["duration_s"] + 2)
+                        if start < end:
+                            p2.x_range.update(start=start, end=end)
+                            show_trace_range(start, end)
+                        select_candidates(event["components"])
+
+                    wave_button.on_click(show_wave)
+                    hint_controls.extend((intervals, wave_button))
+                if hint_controls:
+                    controls.append(row(*hint_controls, name="artifact_hints"))
             plots = row(p1, column(p2, metrics_div))
 
         doc.add_root(

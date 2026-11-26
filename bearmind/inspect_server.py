@@ -49,7 +49,7 @@ from bokeh.server.server import Server
 from tornado.ioloop import IOLoop, PeriodicCallback
 from tornado.web import OutputTransform, StaticFileHandler
 
-from bearmind import actions, config, light_estimates, naming, provenance, registry, runner, wave
+from bearmind import actions, artifact_hints, config, light_estimates, naming, provenance, registry, runner, wave
 # the lock as other processes read it is in a module without Bokeh (the window imports it); its names stay here
 from bearmind.inspect_lock import (UNREADABLE_LOCK_STALE_S, ServerState, _lock_info,  # noqa: F401
                                    same_process as _same_process, server_state, session_url)
@@ -635,7 +635,8 @@ class _Page:
         app = bm.make_app(prep.fname, prep.options["default_fps"], kwargs, prepared=prep,
                              final_save=save,
                              progress_save=partial(srv.progress_save, sid),
-                             refuse_autoinspected=AUTOINSPECTED.format(sid=sid), on_change=partial(self.changed, sid))
+                             refuse_autoinspected=AUTOINSPECTED.format(sid=sid), on_change=partial(self.changed, sid),
+                             artifact_candidates=srv.artifact_candidates(sid, prep.stamp))
         app(self.doc)
         log.info("%s opened", sid)
         srv.after_open(self, sid)
@@ -1069,6 +1070,14 @@ class InspectServer:
         prep.source_key = stamp, fname, source_stat
         prep.bkapp_kwargs, prep.wave_cfg = kwargs, wave_cfg
         return prep
+
+    def artifact_candidates(self, sid, opened):
+        entries = artifact_hints.load(self.paths)
+        if sid in entries:
+            rec = registry.load_record(self.paths, sid)
+            if _stamp_of(self.paths, rec) == opened:
+                return artifact_hints.for_record(entries, rec)
+        return None
 
     def _wave_frac(self, sid: str, est, w: dict) -> float | None:
         """The session's share of wave frames (bearmind.wave) over the components the window lists, with each

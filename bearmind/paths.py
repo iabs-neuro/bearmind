@@ -42,6 +42,10 @@ class SeriesPaths:
     def inspection_cache(self, sid: str) -> Path:
         return self.inspection_dir(sid) / f"{sid}_inspect_cache.npz"
 
+    @property
+    def artifact_hints(self) -> Path:
+        return self._service / "artifact_hints.json"
+
     # --- export ---
     def export_npz(self, sid: str) -> Path:
         return self.root / "6_Export" / "npz" / f"{sid}_data.npz"

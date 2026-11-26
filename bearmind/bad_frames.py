@@ -227,8 +227,13 @@ class StripeMeter:
         self._peak.append(float(rows.max()))
 
     def suspects(self):
+        stripes, dark_prefix = self.findings()
+        return list(range(dark_prefix)) + [i for i in stripes if i >= dark_prefix]
+
+    def findings(self):
+        """Return stripe candidates and the number of dark frames at the start separately."""
         if not self._ratio:
-            return []
+            return [], 0
         ratios = np.asarray(self._ratio)
         peaks = np.asarray(self._peak)
         base = np.median(ratios[ratios > 0]) if np.any(ratios > 0) else 0.0
@@ -239,7 +244,8 @@ class StripeMeter:
                   | (residual > VZ_MAX * max(float(scatter), .001))
                   | np.asarray(self._horizontal))
         levels = np.asarray(self._brightness)
+        dark_prefix = 0
         if np.any(levels > 0):
             illuminated = np.flatnonzero(levels >= 0.1 * np.median(levels[levels > 0]))
-            marked[:illuminated[0]] = True
-        return np.flatnonzero(marked).tolist()
+            dark_prefix = int(illuminated[0])
+        return np.flatnonzero(marked).tolist(), dark_prefix

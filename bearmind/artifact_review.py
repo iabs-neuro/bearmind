@@ -9,7 +9,7 @@ import numpy as np
 from scipy import ndimage, sparse
 from scipy.spatial import cKDTree
 
-from bearmind import bad_frames, crop, fileio, registry, wave
+from bearmind import artifact_hints, bad_frames, crop, fileio, registry, wave
 from bearmind.paths import SeriesPaths
 from bearmind.stages import gate
 from bearmind.timestamps import session_time_s
@@ -167,6 +167,38 @@ def _candidate_summary(paths, rec):
     times = session_time_s(paths, rec)
     return {"sid": rec.sid, "waves": wave_candidates(original, ids, centres, times, rec.fps),
             "edges": edge_candidates(spatial, ids, lit, activity)}
+
+
+def update_inspection_hints(paths, sids=(), say=print):
+    """Update a separate advisory file. The batch registry and outputs are read only."""
+    registered = {r.sid: r for r in registry.all_records(paths)}
+    if missing := set(sids) - registered.keys():
+        raise ValueError(f"Unknown sessions: {', '.join(sorted(missing))}")
+    existing = artifact_hints.load(paths)
+    updates = {}
+    failed = 0
+    for sid in sids or sorted(registered):
+        rec = registered[sid]
+        source = artifact_hints.source_stamp(rec)
+        if source is None or artifact_hints.for_record(existing, rec) is not None:
+            continue
+        try:
+            hints = _candidate_summary(paths, rec)
+            if artifact_hints.source_stamp(registry.load_record(paths, sid)) != source:
+                raise ValueError("detector inputs changed during the check")
+        except (OSError, ValueError, TypeError, pickle.UnpicklingError, EOFError) as error:
+            failed += 1
+            say(f"[FAILED] {sid}: {error}")
+            continue
+        updates[sid] = {"source": source, "hints": hints}
+        label = artifact_hints.summary(hints).replace(" · ", " / ")
+        say(f"[OK] {sid}: {label or 'no candidates'}")
+    if updates:
+        with fileio.file_lock(paths.artifact_hints):
+            entries = {**artifact_hints.load(paths), **updates}
+            fileio.write_atomic(paths.artifact_hints, lambda f: json.dump(
+                {"version": artifact_hints.VERSION, "sessions": entries}, f))
+    return failed
 
 
 def make_gallery(series, output, sids=(), candidates=False):

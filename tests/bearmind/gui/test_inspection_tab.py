@@ -134,7 +134,25 @@ def test_rows_are_sessions_with_cnmf_done(qapp, series4, make_ui):
 def test_columns_match_mockup(qapp, series4, make_ui):
     m = make_ui(series4).tab.table.model()
     assert [m.headerData(c, Qt.Orientation.Horizontal) for c in range(m.columnCount())] == \
-        ["Session", "CNMF-E", "Inspection", "Autoinspect", "Export"]
+        ["Session", "CNMF-E", "Inspection", "Autoinspect", "Export", "Artifact hints"]
+
+
+def test_hints_mark_only_the_current_estimates(qapp, series4, make_ui):
+    import json
+
+    from bearmind import artifact_hints
+
+    rec = registry.load_record(series4, S1)
+    hints = {"waves": {"severe": False, "events": [{}]}, "edges": [{"component": 1}]}
+    series4.artifact_hints.write_text(json.dumps({"version": artifact_hints.VERSION, "sessions": {
+        S1: {"source": artifact_hints.source_stamp(rec), "hints": hints}}}), encoding="utf-8")
+    ui = make_ui(series4)
+    m = ui.tab.table.model()
+    assert m.index(0, 5).data() == "Waves (1) · Edge (1)"
+    assert not m.index(1, 5).data()
+    registry.update_record(series4, S1, lambda r: setattr(r.stages["cnmf"], "finished", "2026-11-26"))
+    ui.tab.refresh()
+    assert not m.index(0, 5).data()
 
 
 def test_inspect_button_rules(qapp, series4, make_ui):

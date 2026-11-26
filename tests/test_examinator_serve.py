@@ -216,6 +216,24 @@ def test_on_change_reports_versions(tmp_path):
     assert _status(app.doc).text == "state 3"
 
 
+def test_artifact_hints_select_without_editing_estimates(tmp_path):
+    path = make_estimates(tmp_path)
+    prep = bm_examinator.prepare_session(str(path), bkapp_kwargs=LEGACY)
+    prep.estimates.original_component_indices = np.arange(8) + 20
+    heard = []
+    candidates = {"edges": [{"component": 21}], "waves": {"events": [
+        {"start_s": 5., "duration_s": 1., "components": [22, 25, 99]}]}}
+    app = App(bm_examinator.make_app(str(path), 20, LEGACY, prepared=prep, final_save=lambda e: "saved",
+                                     artifact_candidates=candidates, on_change=heard.append))
+    app.click("Select edge candidates (1)")
+    assert app.src.selected.indices == [1]
+    app.click("Show wave interval")
+    assert app.src.selected.indices == [2, 5]
+    trace = app.doc.get_model_by_name("inspection_trace")
+    assert (trace.x_range.start, trace.x_range.end) == (3., 8.)
+    assert heard == [] and list(app.storage.estimates.idx_components) == list(range(8))
+
+
 def test_final_save_hook_called_and_text_shown(tmp_path, monkeypatch):
     inp, cwd = tmp_path / "in", tmp_path / "cwd"
     inp.mkdir(), cwd.mkdir()

@@ -22,7 +22,7 @@ from PySide6.QtGui import QBrush, QColor, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QMenu, QMessageBox,
                                QPushButton, QTableView, QVBoxLayout, QWidget)
 
-from bearmind import actions, config, inspect_lock, launcher, monitor
+from bearmind import actions, artifact_hints, config, inspect_lock, launcher, monitor
 from bearmind.gui.monitor_tab import (ACCENT_BUTTON, CELL_BG, CELL_INK, EXCLUDED_INK, MUTED, WARNING_TEXT,
                                       MonitorTab, _SectionLabel, plural)
 from bearmind.paths import SeriesPaths
@@ -176,8 +176,9 @@ class InspectionTab(QWidget):
         lay.setContentsMargins(8, 6, 8, 6)
         lay.setSpacing(4)
         lay.addWidget(_SectionLabel(SECTION))
-        self.model = QStandardItemModel(0, 1 + len(STAGES), self)
-        self.model.setHorizontalHeaderLabels(["Session"] + [monitor.STAGE_TITLE[s] for s in STAGES])
+        self.model = QStandardItemModel(0, 2 + len(STAGES), self)
+        self.model.setHorizontalHeaderLabels(["Session"] + [monitor.STAGE_TITLE[s] for s in STAGES]
+                                             + ["Artifact hints"])
         self.table = QTableView()
         self.table.setModel(self.model)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -200,6 +201,8 @@ class InspectionTab(QWidget):
         self.viewer_button.setMenu(viewer_menu)
         self.light_button = QPushButton("Make light estimates")
         self.light_button.clicked.connect(lambda: self._guarded(self._make_light))
+        self.hints_button = QPushButton("Find artifact hints")
+        self.hints_button.clicked.connect(lambda: self._guarded(self._find_artifact_hints))
         self.hint_label = QLabel(HINT)
         self.hint_label.setStyleSheet(f"color: {MUTED};")
         self.inspect_button.clicked.connect(lambda: self._guarded(self._on_inspect))
@@ -207,6 +210,7 @@ class InspectionTab(QWidget):
         row.addWidget(self.inspect_button)
         row.addWidget(self.viewer_button)
         row.addWidget(self.light_button)
+        row.addWidget(self.hints_button)
         row.addWidget(self.not_needed_button)
         row.addSpacing(8)
         row.addWidget(self.hint_label)
@@ -288,8 +292,9 @@ class InspectionTab(QWidget):
         if sids != self._sids:
             self._rebuild(sids)
             self._sids = sids
+        hints = artifact_hints.load(self.paths)
         for i, r in enumerate(rows):
-            self._fill_row(i, r)
+            self._fill_row(i, r, artifact_hints.for_record(hints, self._records.get(r.sid)))
         if not self._waiting:  # during a wait the line says what the wait is for
             self.server_label.setText(server_text(inspect_lock.server_state(self.paths)))
         self._update_buttons()
@@ -310,7 +315,7 @@ class InspectionTab(QWidget):
                 sel.select(self.model.index(i, 0), sel.SelectionFlag.Select | sel.SelectionFlag.Rows)
         self.table.verticalScrollBar().setValue(scroll)
 
-    def _fill_row(self, i: int, row: monitor.Row) -> None:
+    def _fill_row(self, i: int, row: monitor.Row, hints) -> None:
         """Monitor's cells as they are: the same text, colour and tooltip."""
         tip = row.mouse if row.problem is None else f"{row.mouse}\ncannot be scheduled: {row.problem}"
         first = self.model.item(i, 0)
@@ -332,6 +337,17 @@ class InspectionTab(QWidget):
                 item.setData(style, _STYLE_ROLE)
                 item.setBackground(QBrush(QColor(bg)) if bg else QBrush())
                 item.setForeground(QBrush(QColor(ink)) if ink else QBrush())
+        item = self.model.item(i, 1 + len(STAGES))
+        label = artifact_hints.summary(hints) if hints else ""
+        tip = ("Find artifact hints to check this session." if hints is None else
+               "Open Manual inspection to review these candidates." if label else "No candidates found.")
+        if item.text() != label:
+            item.setText(label)
+            has_waves = bool(hints and hints["waves"]["events"])
+            item.setBackground(QBrush(QColor(CELL_BG["warning"])) if has_waves else QBrush())
+            item.setForeground(QBrush(QColor(CELL_INK)) if has_waves else QBrush())
+        if item.toolTip() != tip:
+            item.setToolTip(tip)
 
     def selected_sids(self) -> list[str]:
         rows = sorted({ix.row() for ix in self.table.selectionModel().selectedIndexes()})
@@ -388,6 +404,11 @@ class InspectionTab(QWidget):
         launcher.spawn_detached(launcher.light_estimates_command(self.series),
                                 self.paths, "light_estimates_console.log")
         self._say("Making light estimates. See _bearmind/logs/light_estimates_console.log for progress.")
+
+    def _find_artifact_hints(self) -> None:
+        launcher.spawn_detached(launcher.inspection_hints_command(self.series),
+                                self.paths, "inspection_hints_console.log")
+        self._say("Checking artifact hints. See _bearmind/logs/inspection_hints_console.log for progress.")
 
     def _open_viewer(self, file=None) -> None:
         selected = self.selected_sids()
