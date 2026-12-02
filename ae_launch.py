@@ -479,6 +479,10 @@ def run_auto_inspection(
     if verbose:
         print("[run_auto_inspection] Transforming metrics_df indices to match post-merge estimates...")
 
+    # Surviving components are renumbered; merged results get new IDs and their own event fits.
+    remap = mapping_info.get('old_to_new', {})
+    est_processed.reconstructions = {remap[i]: v for i, v in reconstructions.items() if i in remap}
+    est_processed.asp_cache = {remap[i]: v for i, v in asp_cache.items() if i in remap}
     transformed_df = transform_metrics_df_indices(
         decision_df,
         mapping_info,
@@ -487,42 +491,15 @@ def run_auto_inspection(
         cthr=cthr,
         include_event_based=include_event_based,
         event_method=event_method,
-        seed=seed
+        seed=seed, include_heavy=include_heavy, n_iter=n_iter, hybrid_kinetics=hybrid_kinetics,
+        wavelet_backend=wavelet_backend,
+        merged_event_arrays=(est_processed.reconstructions, est_processed.asp_cache)
     )
 
     est_processed.metrics_df = transformed_df
 
     # Attach active deletion metrics for GUI filtering
     est_processed.active_deletion_metrics = active_deletion_metrics
-
-    # Attach reconstructions with transformed indices
-    if include_heavy and reconstructions:
-        # Transform reconstruction indices using the mapping
-        transformed_recons = {}
-        old_to_new = mapping_info.get('old_to_new', {})
-        for old_idx, rec in reconstructions.items():
-            if old_idx in old_to_new:
-                new_idx = old_to_new[old_idx]
-                transformed_recons[new_idx] = rec
-        est_processed.reconstructions = transformed_recons
-        if verbose:
-            print(f"[run_auto_inspection] Attached {len(transformed_recons)} reconstructions")
-    else:
-        est_processed.reconstructions = {}
-
-    # Attach ASP cache with transformed indices
-    if asp_cache:
-        transformed_asp = {}
-        old_to_new = mapping_info.get('old_to_new', {})
-        for old_idx, asp in asp_cache.items():
-            if old_idx in old_to_new:
-                new_idx = old_to_new[old_idx]
-                transformed_asp[new_idx] = asp
-        est_processed.asp_cache = transformed_asp
-        if verbose:
-            print(f"[run_auto_inspection] Attached {len(transformed_asp)} ASP arrays")
-    else:
-        est_processed.asp_cache = {}
 
     # Store autoinspection config for reproducibility and export
     est_processed.autoinspection_config = {

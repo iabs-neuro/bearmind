@@ -233,28 +233,19 @@ def extract_data(est, component_indices: np.ndarray) -> dict:
     data['C'] = est.C[component_indices].astype(np.float32)
     data['component_indices'] = component_indices.astype(np.int32)
 
-    # ASP (amplitude spikes) - if cached
-    if hasattr(est, 'asp_cache') and est.asp_cache:
-        asp_arrays = []
-        for idx in component_indices:
-            if idx in est.asp_cache:
-                asp_arrays.append(est.asp_cache[idx])
-            else:
-                # Missing ASP for this component - use zeros
-                asp_arrays.append(np.zeros(est.C.shape[1], dtype=np.float32))
-        if asp_arrays:
-            data['asp'] = np.array(asp_arrays, dtype=np.float32)
-
-    # Reconstructions - if available
-    if hasattr(est, 'reconstructions') and est.reconstructions:
-        recon_arrays = []
-        for idx in component_indices:
-            if idx in est.reconstructions:
-                recon_arrays.append(est.reconstructions[idx])
-            else:
-                recon_arrays.append(np.zeros(est.C.shape[1], dtype=np.float32))
-        if recon_arrays:
-            data['reconstructions'] = np.array(recon_arrays, dtype=np.float32)
+    for key, attr in (('asp', 'asp_cache'), ('reconstructions', 'reconstructions')):
+        cache = getattr(est, attr, None)
+        if cache is None:
+            continue
+        available = np.array([idx in cache for idx in component_indices], dtype=bool)
+        if not available.all():
+            data[key + '_available'] = available
+        if cache and len(component_indices):
+            array = np.zeros((len(component_indices), est.C.shape[1]), dtype=np.float32)
+            for row, idx in enumerate(component_indices):
+                if available[row]:
+                    array[row] = cache[idx]
+            data[key] = array
 
     return data
 

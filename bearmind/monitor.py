@@ -570,7 +570,10 @@ def _warnings(rec, preview_on, reviews=None) -> list[WarningItem]:
     if scan:
         out.append(WarningItem(_worse([a.level for a in scan]), "scan_data", rec.sid, "",
                                " ; ".join(a.message for a in scan), False))
-    if rec.excluded:  # the scan anomalies explain the exclusion; nothing else is shown
+    for a in rec.anomalies:
+        if a.code == "manual_calcium_waves":
+            out.append(WarningItem(a.level, a.code, rec.sid, "gate", a.message, False))
+    if rec.excluded:
         return out
     for stage in ALL_STAGES:
         st = rec.stages.get(stage) or StageRecord()

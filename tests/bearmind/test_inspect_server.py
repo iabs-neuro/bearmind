@@ -252,6 +252,24 @@ def test_cut_row_stays_out_of_inspection_and_export(make_series, tmp_path):
     assert not rec.excluded
 
 
+def test_wave_checkbox_persists_across_rescan_and_can_be_cleared(series_est):
+    from types import SimpleNamespace
+    from bokeh.document import Document
+    page = inspect_server._Page(SimpleNamespace(paths=series_est), Document())
+    page.sid = S1
+    box = page._wave_observation(S1)
+    assert box.active == []
+    box.active = [0]
+    scan.scan_series(series_est.root)
+    rec = load_record(series_est, S1)
+    assert not rec.excluded
+    assert any(w.kind == "manual_calcium_waves" for w in monitor._warnings(rec, False))
+    reopened = page._wave_observation(S1)
+    assert reopened.active == [0]
+    reopened.active = []
+    assert not any(a.code == "manual_calcium_waves" for a in load_record(series_est, S1).anomalies)
+
+
 def test_session_url():
     assert inspect_server.session_url("http://localhost:5006", S1) == f"http://localhost:5006/?sid={S1}"
     assert inspect_server.session_url("http://localhost:5006/", S1) == f"http://localhost:5006/?sid={S1}"

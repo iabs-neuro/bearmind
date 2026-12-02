@@ -659,10 +659,33 @@ class _Page:
             self.exports = CheckboxGroup(labels=["Exports"], active=[], name="inspection_exports")
             exclusion_buttons, exclusion_panel = self._exclusion_controls(sid)
             video_button, video = self._video_controls(sid)
-            controls = [row(self.exports, video_button, *exclusion_buttons), exclusion_panel, video]
+            waves = self._wave_observation(sid)
+            controls = [row(self.exports, waves, video_button, *exclusion_buttons), exclusion_panel, video]
         return column(row(Div(text=f"<b>{html.escape(sid)}</b>", name="session"), self.next_button,
                           self.next_text), *controls, self.out_of_date, self.saved_before, self.wave, self.notes_div,
                       name="inspection_header")
+
+    def _wave_observation(self, sid):
+        rec = registry.load_record(self.server.paths, sid)
+        observed = any(a.code == "manual_calcium_waves" for a in rec.anomalies)
+        box = CheckboxGroup(labels=["Calcium waves observed"], active=[0] if observed else [],
+                            name="manual_calcium_waves")
+
+        def record(attr, old, new):
+            if self.sid != sid:
+                return
+            try:
+                actions.set_manual_waves(self.server.paths, sid, 0 in new, actions.current_user())
+            except (OSError, ValueError) as exc:
+                box.remove_on_change("active", record)
+                try:
+                    box.active = old
+                finally:
+                    box.on_change("active", record)
+                self.add_note(f"Could not save the wave observation: {exc}")
+
+        box.on_change("active", record)
+        return box
 
     def _video_controls(self, sid):
         from bearmind.estimates_viewer import _mc_preview

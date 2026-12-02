@@ -70,6 +70,37 @@ def test_event_metrics_are_reproducible():
         assert _same(a[k], b[k]), k
 
 
+def test_failed_first_cell_does_not_hide_later_events(monkeypatch):
+    monkeypatch.setattr(auto_inspector, "get_parallelization_backend", lambda: "threading")
+    asp = np.array([0., 1.])
+    results = [{"events_per_min": np.nan, "reconstruction": None},
+               {"events_per_min": 1., "asp": asp, "reconstruction": asp + 2}]
+    monkeypatch.setattr(auto_inspector, "get_single_neuron_metrics",
+                        lambda trace, **kw: results[int(trace[0])])
+    metrics, recs, events = auto_inspector.get_multineuron_metrics(np.array([[0, 0], [1, 0]]))
+    assert np.isnan(metrics["events_per_min"][0]) and metrics["events_per_min"][1] == 1
+    assert list(recs) == list(events) == [1]
+    np.testing.assert_array_equal(events[1], asp)
+
+
+def test_merged_arrays_follow_final_component_ids(monkeypatch):
+    from export_estimates_data import extract_data
+    est = SimpleNamespace(C=np.arange(12).reshape(3, 4), asp_cache={}, reconstructions={})
+    def calculate(source, fps, **settings):
+        assert settings["comps_to_select"] == [2] and settings["include_heavy"]
+        assert settings["n_iter"] == 3 and settings["event_method"] == "wavelet"
+        return pd.DataFrame({"component_idx": [2]}), None, None, None, None, {2: est.C[2]+1}, {2: est.C[2]+2}
+    monkeypatch.setattr(auto_inspector, "estimates_to_metrics", calculate)
+    mapping = {"old_to_new": {3: 0}, "merged_groups": [{"source_indices": [0, 1], "new_idx": 2}]}
+    auto_inspector.transform_metrics_df_indices(
+        pd.DataFrame({"component_idx": [0, 1, 3]}), mapping, est, 20, include_heavy=True,
+        event_method="wavelet", n_iter=3, merged_event_arrays=(est.reconstructions, est.asp_cache))
+    data = extract_data(est, np.array([2, 0]))
+    np.testing.assert_array_equal(data["asp"][0], est.C[2]+2)
+    np.testing.assert_array_equal(data["reconstructions"][0], est.C[2]+1)
+    assert data["asp_available"].tolist() == data["reconstructions_available"].tolist() == [True, False]
+
+
 def test_seed_defaults_to_zero():
     import inspect
     import ae_launch

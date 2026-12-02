@@ -513,21 +513,16 @@ def get_multineuron_metrics(traces, fps=DEFAULT_FPS, include_heavy=False, event_
     )
 
     asp_cache = {}
-    for metric in metrics_res[0].keys():
-        if metric == 'reconstruction':
-            # Extract reconstructions into separate dict (index → array)
-            for i in range(n):
-                rec = metrics_res[i].get('reconstruction')
-                if rec is not None:
-                    reconstructions[i] = rec
-        elif metric == 'asp':
-            # Extract ASP (amplitude spikes) into separate dict (index → array)
-            for i in range(n):
-                asp = metrics_res[i].get('asp')
-                if asp is not None:
-                    asp_cache[i] = asp
-        else:
-            all_metrics[metric] = [metrics_res[i][metric] for i in range(n)]
+    # A failed cell may omit ASP. Each cell owns its event arrays independently.
+    for i, result in enumerate(metrics_res):
+        if result.get('asp') is not None:
+            asp_cache[i] = result['asp']
+        if result.get('reconstruction') is not None:
+            reconstructions[i] = result['reconstruction']
+    scalar_metrics = dict.fromkeys(key for result in metrics_res for key in result
+                                   if key not in ('asp', 'reconstruction'))
+    for key in scalar_metrics:
+        all_metrics[key] = [result.get(key, np.nan) for result in metrics_res]
 
     return all_metrics, reconstructions, asp_cache
 
@@ -2135,7 +2130,9 @@ def implement_decision(est, df, return_index_mapping=False):
 
 
 def transform_metrics_df_indices(df, mapping_info, est_processed, fps, cthr=0.3,
-                                  include_event_based=True, event_method='threshold', seed=0):
+                                  include_event_based=True, event_method='threshold', seed=0, *,
+                                  merged_event_arrays=None, include_heavy=False, n_iter=2,
+                                  hybrid_kinetics=True, wavelet_backend='auto'):
     """
     Transform metrics_df indices to match post-merge estimates.
 
@@ -2202,15 +2199,19 @@ def transform_metrics_df_indices(df, mapping_info, est_processed, fps, cthr=0.3,
 
         # Use estimates_to_metrics for proper metric computation
         # Returns tuple: (metrics_df, match_mtx, FCD, FBD, edge_info, reconstructions, asp_cache)
-        merged_metrics_df, _, _, _, _, _, _ = estimates_to_metrics(
+        merged_metrics_df, _, _, _, _, reconstructions, asp = estimates_to_metrics(
             est_processed,
             fps=fps,
             comps_to_select=merged_indices,
             cthr=cthr,
             include_event_based=include_event_based,
             event_method=event_method,
-            seed=seed
+            seed=seed, include_heavy=include_heavy, n_iter=n_iter,
+            hybrid_kinetics=hybrid_kinetics, wavelet_backend=wavelet_backend
         )
+        if merged_event_arrays is not None:
+            merged_event_arrays[0].update(reconstructions)
+            merged_event_arrays[1].update(asp)
 
         # Set proper columns for merged components
         merged_metrics_df['decision'] = 'from_merge'

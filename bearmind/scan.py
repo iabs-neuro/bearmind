@@ -703,7 +703,8 @@ def scan_series(series_root: Path, progress: ProgressFn | None = None) -> list[S
             def rescan(rec, parts=parts, n=n, fps=fps, info=info, anomalies=anomalies, mode=mode):
                 rec.parts, rec.n_frames, rec.fps, rec.fps_info, rec.mode = parts, n, fps, info, mode
                 # the scan's own anomalies are replaced; those of the stages stay with their stage
-                rec.anomalies = [a for a in rec.anomalies if a.data.get("stage")] + anomalies
+                rec.anomalies = [a for a in rec.anomalies if a.data.get("stage")
+                                 or a.data.get("source") == "manual_inspection"] + anomalies
                 rec.excluded = evaluate_excluded(rec)
 
             try:

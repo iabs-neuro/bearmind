@@ -378,6 +378,22 @@ def exclusion_reason(rec) -> str | None:
     return decision.comment if decision is not None and decision.value == "true" else None
 
 
+def set_manual_waves(paths, sid, observed, who):
+    """Record a session observation even if the session is subsequently excluded."""
+    def change(rec):
+        present = any(a.code == "manual_calcium_waves" for a in rec.anomalies)
+        if present == observed:
+            return
+        if observed:
+            rec.anomalies.append(registry.Anomaly(
+                "manual_calcium_waves", "warning", "Calcium waves observed during manual inspection.",
+                data={"source": "manual_inspection", "who": who,
+                      "when": datetime.now().isoformat(timespec="seconds")}))
+        else:
+            rec.anomalies = [a for a in rec.anomalies if a.code != "manual_calcium_waves"]
+    registry.update_record(paths, sid, change)
+
+
 def set_bad_frames(paths, sid, ranges, action, who, *, clear=False):
     from bearmind import bad_frames
 
