@@ -4,6 +4,7 @@ from bearmind.paths import SeriesPaths
 
 def test_session_id_and_mouse():
     assert session_id("x/NOF_H01_1D_0.avi") == "NOF_H01_1D"
+    assert session_id("1_Raw/Linear_NS22_3D") == "Linear_NS22_3D"
     assert session_id("HOS_D04_1D_2T") == "HOS_D04_1D_2T"
     assert session_id("readme.txt") is None
     assert mouse_id("LNOF_J01_1D") == "LNOF_J01"

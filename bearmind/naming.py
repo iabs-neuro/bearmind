@@ -13,13 +13,13 @@ import re
 # =============================================================================
 # Session name structure: {EXP}_{MOUSE}_{DAY}[_{TRIAL}]
 #   EXP:   Experiment code - alphanumeric, mixed case allowed (NOF, LNOF, 3DM, FCZad, etc.)
-#   MOUSE: Mouse ID - letter + digits (H01, J53, F05, D17)
+#   MOUSE: Mouse ID - one or more uppercase letters followed by digits (H01, NS22)
 #   DAY:   Day identifier - one or more digits + letter (0D, 1D, 14D, 30D)
 #   TRIAL: Optional trial - digit + letter (1T, 2T)
 #
 # Examples: NOF_H01_1D, LNOF_J53_3D, 3DM_D17_1D_1T, FOF_F05_2D_2T
 
-_SESSION_BASE = r'[A-Za-z0-9]+_[A-Z]\d+_\d+[A-Z]'
+_SESSION_BASE = r'[A-Za-z0-9]+_[A-Z]+\d+_\d+[A-Z]'
 
 # Full session with optional trial suffix
 SESSION_PATTERN = rf'({_SESSION_BASE}(?:_\d[A-Z])?)'
